@@ -13,23 +13,50 @@
 #undef ink_save
 #undef ink_present
 
-extern "C" int ink_start() {
+extern "C" int ink_start(const int *initial, size_t count) {
     GdiplusStartupInput input;
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)) ||
         GdiplusStartup(&token, &input, nullptr) != Ok)
         return 0;
     wchar_t folder[MAX_PATH];
-    if (!GetCurrentDirectoryW(MAX_PATH, folder)) return 0;
+    if (!GetCurrentDirectoryW(MAX_PATH, folder))
+        return 0;
+    if (count != keys.size())
+        return 0;
+    std::copy_n(initial, count, defaults.begin());
+    if (!validMap(defaults) || defaults[0] != 887 || duplicate(defaults, 2, 'P') != 1 ||
+        !invalidKey(0, 'A') || !invalidKey(0, Alt | VK_F4))
+        ExitProcess(8);
+    if (_snwprintf_s(settingsPath, MAX_PATH, _TRUNCATE, L"%s\\bindings-test-%lu.dat", folder,
+                     GetCurrentProcessId()) < 0)
+        return 0;
+    Bindings custom = defaults;
+    custom[1] = Alt | 'P';
+    custom[0] = Ctrl | VK_F9;
+    if (!saveKeys(custom))
+        ExitProcess(9);
+    loadKeys();
+    if (keys != custom)
+        ExitProcess(10);
+    custom[1] = custom[2];
+    if (!saveKeys(custom))
+        ExitProcess(11);
+    loadKeys();
+    if (keys != defaults || !saveKeys(defaults))
+        ExitProcess(12);
     // Exercise both directions of the toggle in the isolated QA folder.
     {
         StartupLink link(folder);
-        if (link.state != Startup::Missing || !link.toggle()) ExitProcess(5);
+        if (link.state != Startup::Missing || !link.toggle())
+            ExitProcess(5);
     }
     {
         StartupLink saved(folder);
-        if (saved.state != Startup::Installed || !saved.toggle()) ExitProcess(6);
+        if (saved.state != Startup::Installed || !saved.toggle())
+            ExitProcess(6);
     }
-    if (StartupLink(folder).state != Startup::Missing) ExitProcess(7);
+    if (StartupLink(folder).state != Startup::Missing)
+        ExitProcess(7);
     return 1;
 }
 extern "C" void ink_stop() {

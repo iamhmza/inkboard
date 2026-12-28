@@ -12,6 +12,7 @@
 // clang-format on
 #include <cmath>
 #include <algorithm>
+#include <array>
 using namespace Gdiplus;
 
 extern "C" int ink_confirm();
@@ -54,6 +55,8 @@ bool active, minimized, hasInk, requested, quitting, modal, hotkey;
 NOTIFYICONDATAW icon{};
 const UINT trayMessage = WM_APP + 1;
 const UINT openMessage = WM_APP + 2;
+const UINT shortcutsMessage = WM_APP + 3;
+#include "shortcuts.h"
 
 UINT taskbarCreated;
 const wchar_t *toast;
@@ -66,7 +69,11 @@ void notice(const wchar_t *text) {
     SetTimer(window, 1, 1600, nullptr);
 }
 // Create a standard per-user Startup shortcut. Never replace a different shortcut.
-enum class Startup { Missing, Installed, Conflict };
+enum class Startup {
+    Missing,
+    Installed,
+    Conflict
+};
 struct StartupLink {
     wchar_t path[MAX_PATH]{};
     wchar_t target[MAX_PATH]{};
@@ -78,8 +85,8 @@ struct StartupLink {
         DWORD n = GetModuleFileNameW(nullptr, target, MAX_PATH);
         if (!folder || !n || n >= MAX_PATH ||
             _snwprintf_s(path, MAX_PATH, _TRUNCATE, L"%s\\Inkboard.lnk", folder) < 0 ||
-            FAILED(CoCreateInstance(__uuidof(ShellLink), nullptr, CLSCTX_INPROC_SERVER,
-                                    IID_PPV_ARGS(&link))) ||
+            FAILED(
+                CoCreateInstance(__uuidof(ShellLink), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link))) ||
             FAILED(link->QueryInterface(IID_PPV_ARGS(&file))))
             return;
         if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) {
@@ -90,13 +97,15 @@ struct StartupLink {
         wchar_t current[MAX_PATH]{}, args[MAX_PATH]{};
         if (SUCCEEDED(file->Load(path, STGM_READ)) &&
             SUCCEEDED(link->GetPath(current, MAX_PATH, nullptr, SLGP_RAWPATH)) &&
-            SUCCEEDED(link->GetArguments(args, MAX_PATH)) &&
-            !_wcsicmp(current, target) && !wcscmp(args, L"--tray"))
+            SUCCEEDED(link->GetArguments(args, MAX_PATH)) && !_wcsicmp(current, target) &&
+            !wcscmp(args, L"--tray"))
             state = Startup::Installed;
     }
     ~StartupLink() {
-        if (file) file->Release();
-        if (link) link->Release();
+        if (file)
+            file->Release();
+        if (link)
+            link->Release();
     }
     bool toggle() {
         if (state == Startup::Installed)
@@ -115,28 +124,36 @@ void showBoard() {
     SetFocus(window);
 }
 void activate() {
-    if (modal || quitting) return;
-    if (!active) requested = true;
+    if (modal || quitting)
+        return;
+    if (!active)
+        requested = true;
     else if (minimized) {
         minimized = false;
         showBoard();
-    } else showBoard();
+    } else
+        showBoard();
 }
 void requestQuit() {
-    if (modal || (minimized && hasInk && !ink_confirm())) return;
+    if (modal || (minimized && hasInk && !ink_confirm()))
+        return;
     quitting = true;
 }
 void popup() {
     wchar_t folder[MAX_PATH]{};
-    StartupLink startup(SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_STARTUP, nullptr,
-                                                  SHGFP_TYPE_CURRENT, folder)) ? folder : nullptr);
+    StartupLink startup(
+        SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_STARTUP, nullptr, SHGFP_TYPE_CURRENT, folder)) ? folder
+                                                                                                 : nullptr);
     HMENU menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING, 1, minimized ? (hotkey ? L"Resume drawing\tCtrl+Shift+F8" : L"Resume drawing")
-                                             : (hotkey ? L"Capture screen\tCtrl+Shift+F8" : L"Capture screen"));
+    wchar_t caption[128]{};
+    swprintf_s(caption, L"%s\t%s", minimized ? L"Resume drawing" : L"Capture screen",
+               hotkey ? KeyText(keys[0]).text : L"");
+    AppendMenuW(menu, MF_STRING, 1, caption);
     SetMenuDefaultItem(menu, 1, FALSE);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING | (startup.state == Startup::Installed ? MF_CHECKED : 0),
-                3, L"Start with Windows");
+    AppendMenuW(menu, MF_STRING, 4, L"Keyboard shortcuts...");
+    AppendMenuW(menu, MF_STRING | (startup.state == Startup::Installed ? MF_CHECKED : 0), 3,
+                L"Start with Windows");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, 2, L"Quit Inkboard");
     POINT p;
@@ -145,8 +162,12 @@ void popup() {
     int cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, window, nullptr);
     DestroyMenu(menu);
     PostMessageW(window, WM_NULL, 0, 0);
-    if (cmd == 1) activate();
-    if (cmd == 2) requestQuit();
+    if (cmd == 1)
+        activate();
+    if (cmd == 2)
+        requestQuit();
+    if (cmd == 4)
+        editShortcuts();
     if (cmd == 3 && !startup.toggle())
         warn(L"Couldn't change startup. Check the Inkboard shortcut in your Windows Startup folder.");
 }
@@ -169,7 +190,7 @@ LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (!active || minimized)
             requestQuit();
         else if (!modal)
-            pending = {4, 0, 0, VK_ESCAPE};
+            pending = {9};
         return 0;
     }
     if (msg == taskbarCreated && taskbarCreated) {
@@ -180,13 +201,18 @@ LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         activate();
         return 0;
     }
-    if (msg == WM_HOTKEY && wp == 1 && !modal) {
-        if (active && !minimized) pending = {4, 0, 0, 256 + 'M'};
-        else activate();
+    if (msg == WM_HOTKEY && hotkey && wp == WPARAM(hotkeyId) && !modal) {
+        if (active && !minimized)
+            pending = {10};
+        else
+            activate();
         return 0;
     }
     if (!active || minimized) {
-        if (!modal && msg == trayMessage && lp == WM_RBUTTONUP) popup();
+        if (!modal && msg == shortcutsMessage)
+            editShortcuts();
+        if (!modal && msg == trayMessage && lp == WM_RBUTTONUP)
+            popup();
         return DefWindowProcW(hwnd, msg, wp, lp);
     }
     if (modal)
@@ -211,11 +237,14 @@ LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSEWHEEL:
         pending = {5, 0, 0, GET_WHEEL_DELTA_WPARAM(wp) > 0 ? 1 : -1};
         return 0;
+    case WM_SYSKEYDOWN:
+        if (wp == VK_F4 && (lp & (1LL << 29)))
+            return DefWindowProcW(hwnd, msg, wp, lp);
+        [[fallthrough]];
     case WM_KEYDOWN:
         if (lp & (1LL << 30))
             return 0;
-        pending = {4, 0, 0,
-                   int(wp) + (GetKeyState(VK_CONTROL) < 0 ? 256 : 0) + (GetKeyState(VK_SHIFT) < 0 ? 512 : 0)};
+        pending = {4, 0, 0, chord(wp)};
         return 0;
     case WM_TIMER:
         KillTimer(hwnd, 1);
@@ -247,18 +276,26 @@ bool writePng(Surface &source, const wchar_t *name) {
 }
 } // namespace
 
-extern "C" int ink_start() {
+extern "C" void ink_bindings(int *out, size_t count) {
+    if (count == keys.size())
+        std::copy(keys.begin(), keys.end(), out);
+}
+extern "C" int ink_start(const int *initial, size_t count) {
+    if (count != defaults.size())
+        return 0;
+    std::copy_n(initial, count, defaults.begin());
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     int argc = 0;
     auto args = CommandLineToArgvW(GetCommandLineW(), &argc);
-    requested = !(args && argc > 1 && wcscmp(args[1], L"--tray") == 0);
+    bool settings = args && argc > 1 && wcscmp(args[1], L"--shortcuts") == 0;
+    requested = !settings && !(args && argc > 1 && wcscmp(args[1], L"--tray") == 0);
     LocalFree(args);
     if (HWND other = FindWindowW(L"InkboardCanvas", L"Inkboard")) {
-        if (requested) {
+        if (requested || settings) {
             DWORD pid;
             GetWindowThreadProcessId(other, &pid);
             AllowSetForegroundWindow(pid);
-            PostMessageW(other, openMessage, 0, 0);
+            PostMessageW(other, settings ? shortcutsMessage : openMessage, 0, 0);
         }
         return 2;
     }
@@ -282,7 +319,15 @@ extern "C" int ink_start() {
         warn(L"Couldn't open the drawing window.");
         return 0;
     }
-    hotkey = RegisterHotKey(window, 1, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_F8) != 0;
+    wchar_t folder[MAX_PATH]{}, local[MAX_PATH]{};
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, SHGFP_TYPE_CURRENT, local)) &&
+        _snwprintf_s(folder, MAX_PATH, _TRUNCATE, L"%s\\Inkboard", local) > 0 &&
+        (CreateDirectoryW(folder, nullptr) || GetLastError() == ERROR_ALREADY_EXISTS)) {
+        if (_snwprintf_s(settingsPath, MAX_PATH, _TRUNCATE, L"%s\\shortcuts-v1.dat", folder) < 0)
+            settingsPath[0] = 0;
+    }
+    loadKeys();
+    hotkey = registerCapture(hotkeyId, keys[0]);
     taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
     icon.cbSize = sizeof(icon);
     icon.hWnd = window;
@@ -290,13 +335,16 @@ extern "C" int ink_start() {
     icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     icon.uCallbackMessage = trayMessage;
     icon.hIcon = cls.hIcon;
-    wcscpy_s(icon.szTip, hotkey ? L"Inkboard   |   Ctrl+Shift+F8" : L"Inkboard   |   Click to open");
+    syncTip();
     if (!Shell_NotifyIconW(NIM_ADD, &icon)) {
         warn(L"Can't create the Inkboard tray icon.");
         return 0;
     }
-    if (!hotkey)
-        warn(L"Ctrl+Shift+F8 is in use. Click the Inkboard tray icon to open your board.");
+    if (!hotkey && keys[0] && !settings)
+        warn(
+            L"Your global shortcut is unavailable. Right-click the tray icon and select Keyboard shortcuts.");
+    if (settings)
+        PostMessageW(window, shortcutsMessage, 0, 0);
     return 1;
 }
 extern "C" void ink_reset() {
@@ -318,14 +366,17 @@ extern "C" void ink_finish() {
 }
 extern "C" void ink_stop() {
     Shell_NotifyIconW(NIM_DELETE, &icon);
-    if (hotkey) UnregisterHotKey(window, 1);
+    if (hotkey)
+        UnregisterHotKey(window, hotkeyId);
     DestroyWindow(window);
     GdiplusShutdown(token);
     CoUninitialize();
 }
 extern "C" int ink_capture(Event *info) {
-    while (!requested && !quitting) pump();
-    if (quitting) return 0;
+    while (!requested && !quitting)
+        pump();
+    if (quitting)
+        return 0;
     requested = false;
     POINT p{};
     GetCursorPos(&p);
@@ -371,11 +422,13 @@ extern "C" int ink_capture(Event *info) {
 extern "C" int ink_minimize(int dirty) {
     hasInk = dirty != 0;
     minimized = true;
-    if (GetCapture() == window) ReleaseCapture();
+    if (GetCapture() == window)
+        ReleaseCapture();
     KillTimer(window, 1);
     toast = nullptr;
     ShowWindow(window, SW_HIDE);
-    while (minimized && !quitting) pump();
+    while (minimized && !quitting)
+        pump();
     return quitting ? 0 : 1;
 }
 extern "C" void ink_next(Event *out) {
@@ -388,8 +441,9 @@ extern "C" int ink_confirm() {
     if (GetCapture() == window)
         ReleaseCapture();
     modal = true;
-    int answer = MessageBoxW(window, minimized ? L"Quit Inkboard and discard your drawing?" : L"Discard your drawing?",
-                             L"Inkboard", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_TOPMOST);
+    int answer =
+        MessageBoxW(window, minimized ? L"Quit Inkboard and discard your drawing?" : L"Discard your drawing?",
+                    L"Inkboard", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_TOPMOST);
     modal = false;
     return answer == IDYES;
 }
@@ -658,12 +712,19 @@ extern "C" void ink_button(int id, int x, int width, int state, unsigned color) 
     }
     glyph(g, id, state == 2 ? dark : state < 0 ? Color(0xff626876) : id == 23 ? Color(0xff9197a5) : light);
 }
-extern "C" void ink_tip(int x, const unsigned char *text, size_t len) {
+extern "C" void ink_tip(int x, int action) {
+    if (action < 1 || action > 24)
+        return;
     wchar_t title[128]{};
-    MultiByteToWideChar(CP_UTF8, 0, (const char *)text, int(len), title, 127);
+    int key = keys[action == 23 ? 25 : action];
+    const wchar_t *name = action == 23 ? L"Drag to move" : actionNames[action];
+    if (key)
+        swprintf_s(title, L"%s   %s%s", name, KeyText(key).text, action == 23 ? L" to hide" : L"");
+    else
+        wcscpy_s(title, name);
     Graphics g(frame.dc);
     transform(g);
-    float width = 24.f + float(len) * 7.2f;
+    float width = 24.f + float(wcslen(title)) * 7.6f;
     float center = std::max(width / 2, std::min(float(x), barWidth - width / 2));
     bubble(g, title, center, barY + 105 > h * 1000 / scale ? -25.f : 82.f, width);
 }
@@ -679,3 +740,4 @@ extern "C" void ink_present(int mode) {
     InvalidateRect(window, nullptr, FALSE);
     UpdateWindow(window);
 }
+#include "shortcut_editor.h"

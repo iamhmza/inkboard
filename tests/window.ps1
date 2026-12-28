@@ -1,52 +1,10 @@
 # Smoke test a private instance. It opens the real Save As dialog and cancels it.
 $ErrorActionPreference='Stop'
-Add-Type -TypeDefinition @"
-using System;
-using System.Text;
-using System.Runtime.InteropServices;
-public static class InkboardProbe {
-    delegate bool WindowProc(IntPtr handle,IntPtr data);
-    [DllImport("user32.dll")] static extern bool EnumWindows(WindowProc callback, IntPtr data);
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
-    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
-    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder buf,int max);
-    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr window);
-    [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, [Out] int[] rect);
-    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, int msg, int key, int data);
-    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd, int id, uint mods, uint key);
-    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd, int id);
-    public static bool ShortcutAvailable() {
-        if(!RegisterHotKey(IntPtr.Zero,91,6,0x77)) return false;
-        UnregisterHotKey(IntPtr.Zero,91);
-        return true;
-    }
-    public static IntPtr Find(int pid,string name,bool visible) {
-        IntPtr found=IntPtr.Zero;
-        EnumWindows((hwnd,_)=>{
-            int owner; GetWindowThreadProcessId(hwnd,out owner);
-            if(owner==pid && IsWindowVisible(hwnd)==visible) {
-                var cls=new StringBuilder(100); GetClassName(hwnd,cls,100);
-                if(cls.ToString()==name) {found=hwnd;return false;}
-            }
-            return true;
-        },IntPtr.Zero);
-        return found;
-    }
-}
-"@
-function Get-ProbeWindow($name,$visible=$true) {
-    for($i=0;$i -lt 80;$i++){
-        $handle=[InkboardProbe]::Find($proc.Id,$name,$visible)
-        if($handle -ne [IntPtr]::Zero){return $handle}
-        if($proc.HasExited){throw "Exited with code $($proc.ExitCode)"}
-        Start-Sleep -Milliseconds 60
-    }
-    throw "No window of class $name"
-}
-function Send-ProbeEvent($handle,$msg,$key=0,$data=0){
-    if(![InkboardProbe]::PostMessage($handle,$msg,$key,$data)){throw 'Message failed'}
-}
+. "$PSScriptRoot/probe.ps1"
 $exe=Join-Path (Split-Path $PSScriptRoot) 'Inkboard.exe'
+if(Test-Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Inkboard\shortcuts-v1.dat')){
+    throw 'The window smoke test requires default shortcuts. Use a fresh Windows profile.'
+}
 if(!( [InkboardProbe]::ShortcutAvailable() )) {throw 'Quit any existing Inkboard instance and free Ctrl+Shift+F8 first.'}
 foreach($mode in 'direct','--tray'){
     $proc=Start-Process -FilePath $exe -ArgumentList $mode -WindowStyle Hidden -PassThru

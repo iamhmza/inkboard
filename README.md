@@ -22,7 +22,19 @@ To launch directly into the tray without enabling startup, run this from the fol
 .\Inkboard.exe --tray
 ```
 
-## Drawing
+## Change shortcuts
+
+Right-click the yellow pen in the Windows notification area and choose **Keyboard shortcuts**. If the board covers the tray, minimize it with the minus button first. You can also launch `Inkboard.exe --shortcuts` from a terminal.
+
+1. Choose **General**, **Drawing**, or **Colors**.
+2. Click an action, then press a key combination. To unassign it, click **Clear key** while the row is selected.
+3. Click **Save**. Changes take effect immediately and persist after restarting. **Cancel** discards edits. **Reset all** followed by **Save** restores the defaults.
+
+Only **Capture / resume** is global. Use Ctrl or Alt with another key, or choose a function key or Print Screen. Shift can be included. Inkboard rejects duplicate bindings and keeps your previous shortcut if Windows cannot register the new one. If you clear the global key, click the tray icon to open the board.
+
+![Keyboard shortcuts in Inkboard](shortcuts.png)
+
+## Default controls
 
 | Key or gesture | Action |
 | --- | --- |
@@ -31,7 +43,7 @@ To launch directly into the tray without enabling startup, run this from the fol
 | E | Erase ink to reveal the original screen |
 | 1–7 | Choose a color from left to right |
 | Mouse wheel | Change stroke width |
-| Ctrl+Z / Ctrl+Y | Undo / redo |
+| Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z | Undo / redo |
 | Delete | Clear the board. Undo restores it. |
 | Tab | Hide or show the toolbar |
 | Ctrl+M or the minus button | Minimize to the tray with your drawing and undo history intact |
@@ -58,4 +70,4 @@ blood build -o Inkboard.exe
 
 Run `pwsh -File tests/verify.ps1` to verify PNG pixels and the startup shortcut in a sibling inkboard-qa folder. This leaves your actual Startup folder unchanged.
 
-Quit any running Inkboard instance before running `pwsh -File tests/window.ps1` on an interactive desktop. It checks shortcut registration and release, sends the hotkey message, cancels Save As, and tests minimize, restore, duplicate launches, and closing a board with unsaved marks.
+For interactive tests, quit Inkboard and use a Windows profile with default shortcuts. Run `pwsh -File tests/window.ps1` to check both launch modes, minimize, restore, duplicate launches and the unsaved drawing prompt. Run `pwsh -File tests/shortcuts.ps1` to check conflicts, change the global and Save shortcuts, restart, cancel Save As and restore the defaults. Both tests send the Windows hotkey message to the test instance.

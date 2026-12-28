@@ -2,7 +2,7 @@ $ErrorActionPreference='Stop'
 $source = Split-Path $PSScriptRoot
 $work = Join-Path (Split-Path $source) 'inkboard-qa'
 New-Item -ItemType Directory -Force -Path $work | Out-Null
-Copy-Item -Path "$source\*.blood","$source\windows.cpp","$PSScriptRoot\fixture.cpp" -Destination $work
+Copy-Item -Path "$source\*.blood","$source\*.h","$source\windows.cpp","$PSScriptRoot\fixture.cpp" -Destination $work
 if (Test-Path "$source\inkboard.ico") { Copy-Item "$source\inkboard.ico" $work }
 Push-Location $work
 try {

@@ -167,25 +167,26 @@ priv fn hit(b: Board, p: Point) -> i32 {
     -1
 }
 
-priv fn shortcut(key: i32) -> i32 {
-    // Windows virtual key, plus 256 for Ctrl and 512 for Shift.
-    if key >= 49 && key <= 55 { return key - 49 + RED }
-    match key {
-        80 => PEN,
-        72 => MARKER,
-        65 => ARROW,
-        82 => RECTANGLE,
-        79 => OVAL,
-        69 => ERASER,
-        346 => UNDO,
-        345 => REDO,
-        858 => REDO,
-        46 => CLEAR,
-        323 => COPY,
-        339 => SAVE,
-        333 => MINIMIZE,
-        27 => CLOSE,
-        9 => HIDE,
-        _ => 0,
+// Slots match the toolbar action IDs. Slot 0 is global and 26 is the second
+// redo binding. A zero key means unassigned. The drag grip has no shortcut.
+// Windows virtual key + 256 for Ctrl, 512 for Shift, 1024 for Alt.
+priv fn default_keys() -> Vec<i32> {
+    [
+        887,
+        80, 72, 65, 82, 79, 69,
+        49, 50, 51, 52, 53, 54, 55,
+        0, 0, 0,
+        346, 345, 46, 323, 339, 27, 0, 333, 9, 858,
+    ]
+}
+
+priv fn shortcut(keys: [i32], key: i32) -> i32 {
+    if key == 0 { return 0 }
+    for i in 1u64..keys.len() {
+        if keys[i] == key {
+            if i == 26 { return REDO }
+            return i.to_i32()
+        }
     }
+    0
 }

@@ -40,9 +40,9 @@ test "clear can be undone and new ink discards redo" {
 test "marker keeps its own color and uses a broader tip" {
     let b = Board {}
     let pen_width = thickness(b)
-    select_action(mut b, shortcut(72))
+    select_action(mut b, shortcut(default_keys(), 72))
     assert swatch(b) == YELLOW && thickness(b) > pen_width
-    select_action(mut b, shortcut(52))
+    select_action(mut b, shortcut(default_keys(), 52))
     select_action(mut b, PEN)
     assert swatch(b) == RED
     select_action(mut b, MARKER)
@@ -60,15 +60,30 @@ test "toolbar excludes gaps from the canvas and Tab makes the whole screen drawa
     }
     let edge = Point { x: b.left, y: b.top }
     assert hit(b, edge) == -1
-    select_action(mut b, shortcut(9))
+    select_action(mut b, shortcut(default_keys(), 9))
     assert hit(b, edge) == 0
 }
 
 test "minimize, close and hide the toolbar are separate actions" {
     let b = Board {}
-    assert shortcut(333) == MINIMIZE
-    assert shortcut(27) == CLOSE
-    assert shortcut(9) == HIDE
+    assert shortcut(default_keys(), 333) == MINIMIZE
+    assert shortcut(default_keys(), 27) == CLOSE
+    assert shortcut(default_keys(), 9) == HIDE
     assert hit(b, Point { x: 873, y: 48 }) == MINIMIZE
     assert hit(b, Point { x: 911, y: 48 }) == CLOSE
+}
+
+test "custom shortcuts replace defaults and can be cleared" {
+    let keys = default_keys()
+    assert keys.len() == 27 && keys[0] == 887
+    assert shortcut(keys, keys[0]) == 0
+    assert shortcut(keys, 858) == REDO
+    keys[1] = 1104
+    keys[21] = 0
+    keys[14] = 80
+    assert shortcut(keys, 1104) == PEN
+    assert shortcut(keys, 80) == THIN
+    assert shortcut(keys, 339) == 0
+    assert shortcut(keys, 0) == 0
+    assert shortcut(default_keys(), 80) == PEN
 }

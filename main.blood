@@ -10,7 +10,8 @@ priv struct Event {
 }
 
 priv extern service Desktop {
-    fn start() -> i32 = "ink_start"
+    fn start(defaults: [i32]) -> i32 = "ink_start"
+    fn bindings(mut keys: [i32]) = "ink_bindings"
     fn capture(mut info: Event) -> i32 = "ink_capture"
     fn next(mut event: Event) = "ink_next"
     fn reset() = "ink_reset"
@@ -18,7 +19,7 @@ priv extern service Desktop {
     fn frame() = "ink_frame"
     fn panel(x: i32, y: i32, width: i32, height: i32) = "ink_panel"
     fn button(id: i32, x: i32, width: i32, state: i32, color: u32) = "ink_button"
-    fn tip(x: i32, label: [u8]) = "ink_tip"
+    fn tip(x: i32, action: i32) = "ink_tip"
     fn present(cursor: i32) = "ink_present"
     fn copy_image() = "ink_copy"
     fn save() -> i32 = "ink_save"
@@ -26,35 +27,6 @@ priv extern service Desktop {
     fn minimize(dirty: i32) -> i32 = "ink_minimize"
     fn finish() = "ink_finish"
     fn stop() = "ink_stop"
-}
-
-priv fn hint(id: i32) -> str {
-    match id {
-        1 => "Pen   P",
-        2 => "Highlighter   H",
-        3 => "Arrow   A",
-        4 => "Rectangle   R",
-        5 => "Ellipse   O",
-        6 => "Eraser   E",
-        7 => "Red   1",
-        8 => "Yellow   2",
-        9 => "Green   3",
-        10 => "Blue   4",
-        11 => "Violet   5",
-        12 => "White   6",
-        13 => "Black   7",
-        14 => "Fine",
-        15 => "Medium",
-        16 => "Bold",
-        17 => "Undo   Ctrl+Z",
-        18 => "Redo   Ctrl+Y",
-        19 => "Clear all   Del",
-        20 => "Copy image   Ctrl+C",
-        21 => "Save PNG   Ctrl+S",
-        22 => "Close board   Esc",
-        24 => "Minimize to tray   Ctrl+M",
-        _ => "Drag to move   /   Tab to hide",
-    }
 }
 
 priv fn render(b: Board) needs { Desktop } {
@@ -73,7 +45,7 @@ priv fn render(b: Board) needs { Desktop } {
             Desktop.button(id, slot_start(id), slot_width(id), state, rgb(id))
         }
         if b.hover > 0 && !b.dragging {
-            Desktop.tip(slot_start(b.hover) + slot_width(b.hover) / 2, hint(b.hover))
+            Desktop.tip(slot_start(b.hover) + slot_width(b.hover) / 2, b.hover)
         }
     }
     let cursor: i32 = if b.dragging || b.hover == GRIP { 2 }
@@ -102,6 +74,8 @@ priv fn logical(p: Point, scale: i32) -> Point {
 
 priv fn board_session(info: Event) needs { Desktop } {
     let limit = logical(Point { x: info.x, y: info.y }, info.value)
+    let keys = default_keys()
+    Desktop.bindings(mut keys)
     let b = Board { left: (limit.x - BAR_WIDTH) / 2 }
     render(b)
     loop {
@@ -137,7 +111,11 @@ priv fn board_session(info: Event) needs { Desktop } {
             if e.kind == 3 { b.dragging = false }
             if b.path.is_empty() { b.hover = hit(b, p) }
         } else if e.kind == 4 {
-            action = shortcut(e.value)
+            action = shortcut(keys, e.value)
+        } else if e.kind == 9 {
+            action = CLOSE
+        } else if e.kind == 10 {
+            action = MINIMIZE
         } else if e.kind == 5 {
             action = std.num.clamp(b.size + e.value, THIN, THICK)
         } else if e.kind == 6 {
@@ -158,6 +136,7 @@ priv fn board_session(info: Event) needs { Desktop } {
                 b.hover = 0
                 let dirty: i32 = if enabled(b, CLEAR) { 1 } else { 0 }
                 if Desktop.minimize(dirty) == 0 { return }
+                Desktop.bindings(mut keys)
             } else if b.dragging || !b.path.is_empty() {
                 if action != CLOSE { continue }
                 b.path.clear()
@@ -179,7 +158,7 @@ priv fn board_session(info: Event) needs { Desktop } {
 
 pub fn main() -> u8 {
     provide { Desktop } {
-        let status = Desktop.start()
+        let status = Desktop.start(default_keys())
         if status == 0 { return 1 }
         if status == 2 { return 0 }
         defer Desktop.stop()
