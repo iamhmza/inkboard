@@ -1,0 +1,65 @@
+namespace inkboard
+
+test "a shape tracks only its endpoints, a freehand stroke retains its path" {
+    let b = Board {}
+    let a = Point { x: 5, y: 2 }
+    let m = Point { x: 15, y: 5 }
+    let z = Point { x: 30, y: 8 }
+    extend(mut b, a)
+    extend(mut b, m)
+    extend(mut b, m)
+    extend(mut b, z)
+    commit(mut b, PEN)
+    assert b.history[0].points.len() == 3
+    select_action(mut b, ARROW)
+    extend(mut b, a)
+    extend(mut b, m)
+    extend(mut b, z)
+    assert b.path.len() == 2
+    assert b.path[0].x == 5 && b.path[1].x == 30
+}
+
+test "clear can be undone and new ink discards redo" {
+    let b = Board {}
+    select_action(mut b, CLEAR)
+    assert !enabled(b, UNDO)
+    extend(mut b, Point { x: 1, y: 1 })
+    commit(mut b, PEN)
+    select_action(mut b, CLEAR)
+    assert b.history.len() == 2 && !enabled(b, CLEAR)
+    select_action(mut b, UNDO)
+    assert b.history.len() == 1 && enabled(b, REDO)
+    select_action(mut b, REDO)
+    assert b.history[1].tool == CLEAR
+    select_action(mut b, UNDO)
+    extend(mut b, Point { x: 4, y: 10 })
+    commit(mut b, ERASER)
+    assert !enabled(b, REDO)
+}
+
+test "marker keeps its own color and uses a broader tip" {
+    let b = Board {}
+    let pen_width = thickness(b)
+    select_action(mut b, shortcut(72))
+    assert swatch(b) == YELLOW && thickness(b) > pen_width
+    select_action(mut b, shortcut(52))
+    select_action(mut b, PEN)
+    assert swatch(b) == RED
+    select_action(mut b, MARKER)
+    assert swatch(b) == 10
+    select_action(mut b, ERASER)
+    select_action(mut b, BLACK)
+    assert b.tool == PEN && swatch(b) == BLACK
+}
+
+test "toolbar excludes gaps from the canvas and Tab makes the whole screen drawable" {
+    let b = Board { left: 45, top: 55 }
+    for id in 1i32..=GRIP {
+        let p = Point { x: b.left + slot_start(id) + slot_width(id) / 2, y: b.top + 28 }
+        assert hit(b, p) == id
+    }
+    let edge = Point { x: b.left, y: b.top }
+    assert hit(b, edge) == -1
+    select_action(mut b, shortcut(9))
+    assert hit(b, edge) == 0
+}

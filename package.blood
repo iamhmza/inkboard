@@ -1,0 +1,18 @@
+Package {
+    name: "inkboard"
+    version: "1.0.0"
+    entry: "inkboard.main"
+    windows: Windows {
+        icon: "inkboard.ico"
+        product: "Inkboard"
+        description: "Inkboard screen annotation"
+    }
+    ffi: Ffi {
+        symbols: ["ink_*"]
+        windows: Link {
+            c_sources: ["windows.cpp"]
+            libs: ["user32", "gdi32", "gdiplus", "comdlg32", "shell32", "ole32", "dwmapi"]
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
+        }
+    }
+}

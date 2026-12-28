@@ -1,0 +1,10 @@
+.blood/
+*.exe
+*.lnk
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+/inkboard

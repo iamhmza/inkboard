@@ -1,0 +1,188 @@
+namespace inkboard
+
+// Actions 1..6 are drawing tools. Swatches and sizes are consecutive
+// so a number key and a toolbar click select the same thing.
+priv const PEN: i32 = 1
+priv const MARKER: i32 = 2
+priv const ARROW: i32 = 3
+priv const RECTANGLE: i32 = 4
+priv const OVAL: i32 = 5
+priv const ERASER: i32 = 6
+priv const RED: i32 = 7
+priv const YELLOW: i32 = 8
+priv const BLACK: i32 = 13
+priv const THIN: i32 = 14
+priv const MEDIUM: i32 = 15
+priv const THICK: i32 = 16
+priv const UNDO: i32 = 17
+priv const REDO: i32 = 18
+priv const CLEAR: i32 = 19
+priv const COPY: i32 = 20
+priv const SAVE: i32 = 21
+priv const CLOSE: i32 = 22
+priv const GRIP: i32 = 23
+priv const HIDE: i32 = 24
+priv const BAR_WIDTH: i32 = 898
+priv const BAR_HEIGHT: i32 = 56
+
+@derive(Copy)
+@repr(C)
+priv struct Point { priv x: i32, priv y: i32 }
+
+priv struct Stroke {
+    priv tool: i32
+    priv rgb: u32
+    priv width: i32
+    priv points: Vec<Point>
+}
+
+priv struct Board {
+    priv tool: i32 = PEN
+    priv color: i32 = RED
+    priv marker_color: i32 = YELLOW
+    priv size: i32 = MEDIUM
+    priv history: Vec<Stroke> = []
+    priv future: Vec<Stroke> = []
+    priv path: Vec<Point> = []
+    priv left: i32 = 0
+    priv top: i32 = 20
+    priv visible: bool = true
+    priv hover: i32 = 0
+    priv dragging: bool = false
+    priv offset: Point = Point { x: 0, y: 0 }
+}
+
+priv fn rgb(id: i32) -> u32 {
+    match id {
+        7 => 0xff495c,
+        8 => 0xffce39,
+        9 => 0x39d98a,
+        10 => 0x40adff,
+        11 => 0xb48aff,
+        12 => 0xffffff,
+        _ => 0x12151b,
+    }
+}
+
+priv fn swatch(b: Board) -> i32 {
+    if b.tool == MARKER { b.marker_color } else { b.color }
+}
+
+priv fn thickness(b: Board) -> i32 {
+    let px: i32 = match b.size { 14 => 2, 15 => 5, _ => 10 }
+    if b.tool == ERASER { 12 + px * 4 }
+    else if b.tool == MARKER { 8 + px * 3 }
+    else { px }
+}
+
+priv fn extend(mut b: Board, p: Point) {
+    let count = b.path.len()
+    if count > 0 {
+        let prev = b.path[count - 1]
+        if prev.x == p.x && prev.y == p.y { return }
+    }
+    if b.tool >= ARROW && b.tool <= OVAL && count == 2 {
+        b.path[1] = p
+    } else {
+        b.path.push(p)
+    }
+}
+
+priv fn commit(mut b: Board, tool: i32) {
+    let ink = rgb(swatch(b))
+    let width = thickness(b)
+    let points = std.mem.replace(mut b.path, [])
+    b.history.push(Stroke { tool, rgb: ink, width, points: move points })
+    b.future.clear()
+}
+
+priv fn enabled(b: Board, id: i32) -> bool {
+    if id == UNDO { return !b.history.is_empty() }
+    if id == REDO { return !b.future.is_empty() }
+    if id == CLEAR {
+        return !b.history.is_empty() && b.history[b.history.len() - 1].tool != CLEAR
+    }
+    true
+}
+
+priv fn select_action(mut b: Board, id: i32) {
+    if !enabled(b, id) { return }
+    if id >= PEN && id <= ERASER {
+        b.tool = id
+    } else if id >= RED && id <= BLACK {
+        if b.tool == MARKER { b.marker_color = id } else {
+            b.color = id
+            if b.tool == ERASER { b.tool = PEN }
+        }
+    } else if id >= THIN && id <= THICK {
+        b.size = id
+    } else if id == HIDE {
+        b.visible = !b.visible
+        b.hover = 0
+    } else if id == CLEAR {
+        commit(mut b, CLEAR)
+    } else if id == UNDO {
+        let item = b.history.pop() catch { NotFound {} => return }
+        b.future.push(move item)
+    } else if id == REDO {
+        let item = b.future.pop() catch { NotFound {} => return }
+        b.history.push(move item)
+    }
+}
+
+// Physical mouse coordinates map to toolbar units at the active display DPI.
+priv fn slot_start(id: i32) -> i32 {
+    if id == GRIP { return 4 }
+    if id <= ERASER { return 32 + (id - PEN) * 40 }
+    if id <= BLACK { return 286 + (id - RED) * 28 }
+    if id <= THICK { return 496 + (id - THIN) * 32 }
+    if id <= CLEAR { return 606 + (id - UNDO) * 38 }
+    if id == COPY { return 732 }
+    if id == SAVE { return 773 }
+    854
+}
+
+priv fn slot_width(id: i32) -> i32 {
+    if id == GRIP { return 24 }
+    if id <= ERASER { return 40 }
+    if id <= BLACK { return 28 }
+    if id <= THICK { return 32 }
+    if id == SAVE { return 78 }
+    38
+}
+
+priv fn hit(b: Board, p: Point) -> i32 {
+    if !b.visible { return 0 }
+    let x = p.x - b.left
+    let y = p.y - b.top
+    if x < 0 || y < 0 || x >= BAR_WIDTH || y >= BAR_HEIGHT { return 0 }
+    if y >= 6 && y < 50 {
+        for id in 1i32..=GRIP {
+            let start = slot_start(id)
+            if x >= start && x < start + slot_width(id) { return id }
+        }
+    }
+    -1
+}
+
+priv fn shortcut(key: i32) -> i32 {
+    // Windows virtual key, plus 256 for Ctrl and 512 for Shift.
+    if key >= 49 && key <= 55 { return key - 49 + RED }
+    match key {
+        80 => PEN,
+        72 => MARKER,
+        65 => ARROW,
+        82 => RECTANGLE,
+        79 => OVAL,
+        69 => ERASER,
+        346 => UNDO,
+        345 => REDO,
+        858 => REDO,
+        46 => CLEAR,
+        323 => COPY,
+        339 => SAVE,
+        27 => CLOSE,
+        9 => HIDE,
+        _ => 0,
+    }
+}
