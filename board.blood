@@ -21,8 +21,9 @@ priv const COPY: i32 = 20
 priv const SAVE: i32 = 21
 priv const CLOSE: i32 = 22
 priv const GRIP: i32 = 23
-priv const HIDE: i32 = 24
-priv const BAR_WIDTH: i32 = 898
+priv const MINIMIZE: i32 = 24
+priv const HIDE: i32 = 25
+priv const BAR_WIDTH: i32 = 936
 priv const BAR_HEIGHT: i32 = 56
 
 @derive(Copy)
@@ -139,7 +140,8 @@ priv fn slot_start(id: i32) -> i32 {
     if id <= CLEAR { return 606 + (id - UNDO) * 38 }
     if id == COPY { return 732 }
     if id == SAVE { return 773 }
-    854
+    if id == MINIMIZE { return 854 }
+    892
 }
 
 priv fn slot_width(id: i32) -> i32 {
@@ -157,7 +159,7 @@ priv fn hit(b: Board, p: Point) -> i32 {
     let y = p.y - b.top
     if x < 0 || y < 0 || x >= BAR_WIDTH || y >= BAR_HEIGHT { return 0 }
     if y >= 6 && y < 50 {
-        for id in 1i32..=GRIP {
+        for id in 1i32..=MINIMIZE {
             let start = slot_start(id)
             if x >= start && x < start + slot_width(id) { return id }
         }
@@ -181,6 +183,7 @@ priv fn shortcut(key: i32) -> i32 {
         46 => CLEAR,
         323 => COPY,
         339 => SAVE,
+        333 => MINIMIZE,
         27 => CLOSE,
         9 => HIDE,
         _ => 0,

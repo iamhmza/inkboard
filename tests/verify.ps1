@@ -29,6 +29,6 @@ try {
         if($ui.GetPixel(520,48).ToArgb() -eq $png.GetPixel(520,48).ToArgb()){throw 'Missing toolbar'}
         $mark=$png.GetPixel(632,188)
         if($mark.R -lt 240 -or $mark.B -lt 120 -or $mark.B -gt 200) {throw 'Expected translucent yellow ink'}
-        'Passed drawing and PNG integration checks'
+        'Passed startup shortcut, drawing and PNG integration checks'
     } finally { $png.Dispose(); $ui.Dispose() }
 } finally { Pop-Location }

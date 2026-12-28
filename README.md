@@ -8,17 +8,19 @@ Open **Inkboard.exe** to freeze the display under the mouse pointer. Draw by hol
 
 ![Inkboard toolbar and a drawing on a sample background](preview.png)
 
-## Capture with a shortcut
+## Keep Inkboard ready
 
-Run this command in PowerShell from the folder containing Inkboard.exe.
+After the first launch, Inkboard stays in the notification area when you save or close a board. Press **Ctrl+Shift+F8** anywhere to capture the monitor under your pointer. Press it again to minimize the board, then again to resume the same drawing. Clicking the yellow pen icon or opening the app again also brings back a minimized drawing.
+
+**Start with Windows** is off by default. To enable it, put Inkboard.exe where you plan to keep it, then right-click the yellow pen icon near the clock and select **Start with Windows**. Look under the hidden icons arrow if necessary. Inkboard will start in the tray at sign-in without taking a screenshot. Select the same option again to remove the startup shortcut before moving or deleting the app.
+
+To exit completely, right-click the icon and choose **Quit Inkboard**. Inkboard asks before discarding unsaved marks.
+
+To launch directly into the tray without enabling startup, run this from the folder containing Inkboard.exe.
 
 ```powershell
 .\Inkboard.exe --tray
 ```
-
-Press **Ctrl+Shift+F8** whenever you need a new board. Saving or dismissing the board returns to the tray. Click the yellow pen icon to capture or right-click it to quit.
-
-You can also create a Windows shortcut to Inkboard.exe and append ` --tray` after the closing quote in its **Target** field.
 
 ## Drawing
 
@@ -32,12 +34,14 @@ You can also create a Windows shortcut to Inkboard.exe and append ` --tray` afte
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Delete | Clear the board. Undo restores it. |
 | Tab | Hide or show the toolbar |
+| Ctrl+M or the minus button | Minimize to the tray with your drawing and undo history intact |
+| Ctrl+Shift+F8 | Capture, minimize, or restore the board from any app |
 | Drag the six dots | Move the toolbar |
 | Ctrl+C | Copy the annotated screen and keep editing |
 | Ctrl+S | Save a full-resolution PNG |
 | Esc | Cancel a stroke or close the board. Unsaved marks prompt for confirmation. |
 
-Only the selected monitor is captured. The toolbar, tooltips and pointer stay out of the export. The app holds the image in memory until you save, copy, or close. It makes no network requests and registers no startup task. Windows may mask protected video or secure windows.
+Only the selected monitor is captured. The toolbar, tooltips and pointer stay out of the export. The image stays in memory while minimized. Saving or closing the board releases it. Inkboard makes no network requests. Windows may mask protected video or secure windows.
 
 ## Building on Windows x64
 
@@ -52,4 +56,6 @@ blood build -o Inkboard.exe
 
 `board.blood` owns the drawing state, geometry, history, hit testing and shortcuts. `main.blood` runs the event loop, controls the toolbar and replays strokes. `windows.cpp` supplies the Win32 window, monitor capture, system tray, GDI+ drawing primitives, clipboard and PNG dialog through Blood's native interface.
 
-Run `pwsh -File tests/verify.ps1` for the synthetic drawing test. It builds a separate fixture in a sibling inkboard-qa directory and checks pixels in the PNG. Run `pwsh -File tests/window.ps1` on an interactive desktop to open both launch modes, exercise the Save dialog and cancel it. Quit an existing tray instance first to free the shortcut. The window test posts the Windows hotkey message to the test instance.
+Run `pwsh -File tests/verify.ps1` to verify PNG pixels and the startup shortcut in a sibling inkboard-qa folder. This leaves your actual Startup folder unchanged.
+
+Quit any running Inkboard instance before running `pwsh -File tests/window.ps1` on an interactive desktop. It checks shortcut registration and release, sends the hotkey message, cancels Save As, and tests minimize, restore, duplicate launches, and closing a board with unsaved marks.

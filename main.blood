@@ -23,6 +23,7 @@ priv extern service Desktop {
     fn copy_image() = "ink_copy"
     fn save() -> i32 = "ink_save"
     fn confirm() -> i32 = "ink_confirm"
+    fn minimize(dirty: i32) -> i32 = "ink_minimize"
     fn finish() = "ink_finish"
     fn stop() = "ink_stop"
 }
@@ -50,7 +51,8 @@ priv fn hint(id: i32) -> str {
         19 => "Clear all   Del",
         20 => "Copy image   Ctrl+C",
         21 => "Save PNG   Ctrl+S",
-        22 => "Close   Esc",
+        22 => "Close board   Esc",
+        24 => "Minimize to tray   Ctrl+M",
         _ => "Drag to move   /   Tab to hide",
     }
 }
@@ -62,7 +64,7 @@ priv fn render(b: Board) needs { Desktop } {
     }
     if b.visible {
         Desktop.panel(b.left, b.top, BAR_WIDTH, BAR_HEIGHT)
-        for id in 1i32..=GRIP {
+        for id in 1i32..=MINIMIZE {
             let selected = id == b.tool || id == b.size || (b.tool != ERASER && id == swatch(b))
             let state: i32 = if !enabled(b, id) { -1 }
                 else if selected { 2 }
@@ -145,7 +147,18 @@ priv fn board_session(info: Event) needs { Desktop } {
             return
         }
         if action > 0 {
-            if b.dragging || !b.path.is_empty() {
+            if action == MINIMIZE {
+                // Keep the session and its undo history alive until Windows resumes it.
+                if !b.path.is_empty() {
+                    let tool = b.tool
+                    commit(mut b, tool)
+                    apply_stroke(b.history[b.history.len() - 1])
+                }
+                b.dragging = false
+                b.hover = 0
+                let dirty: i32 = if enabled(b, CLEAR) { 1 } else { 0 }
+                if Desktop.minimize(dirty) == 0 { return }
+            } else if b.dragging || !b.path.is_empty() {
                 if action != CLOSE { continue }
                 b.path.clear()
                 b.dragging = false
@@ -166,13 +179,15 @@ priv fn board_session(info: Event) needs { Desktop } {
 
 pub fn main() -> u8 {
     provide { Desktop } {
-        if Desktop.start() == 0 { return 1 }
+        let status = Desktop.start()
+        if status == 0 { return 1 }
+        if status == 2 { return 0 }
         defer Desktop.stop()
         let info = Event {}
         loop {
-            let status = Desktop.capture(mut info)
-            if status == 0 { return 0 }
-            if status < 0 { return 1 }
+            let ready = Desktop.capture(mut info)
+            if ready == 0 { return 0 }
+            if ready < 0 { return 1 }
             board_session(info)
             Desktop.finish()
         }

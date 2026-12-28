@@ -54,7 +54,7 @@ test "marker keeps its own color and uses a broader tip" {
 
 test "toolbar excludes gaps from the canvas and Tab makes the whole screen drawable" {
     let b = Board { left: 45, top: 55 }
-    for id in 1i32..=GRIP {
+    for id in 1i32..=MINIMIZE {
         let p = Point { x: b.left + slot_start(id) + slot_width(id) / 2, y: b.top + 28 }
         assert hit(b, p) == id
     }
@@ -62,4 +62,13 @@ test "toolbar excludes gaps from the canvas and Tab makes the whole screen drawa
     assert hit(b, edge) == -1
     select_action(mut b, shortcut(9))
     assert hit(b, edge) == 0
+}
+
+test "minimize, close and hide the toolbar are separate actions" {
+    let b = Board {}
+    assert shortcut(333) == MINIMIZE
+    assert shortcut(27) == CLOSE
+    assert shortcut(9) == HIDE
+    assert hit(b, Point { x: 873, y: 48 }) == MINIMIZE
+    assert hit(b, Point { x: 911, y: 48 }) == CLOSE
 }

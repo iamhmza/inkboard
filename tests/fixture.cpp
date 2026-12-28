@@ -1,16 +1,43 @@
-// Build the exact application with four OS entry points replaced. No desktop
-// pixels, dialogs, or clipboard are involved in this off-screen test.
+// Off-screen integration test. No real tray icon, hotkey or desktop capture.
+#define ink_start native_start
+#define ink_stop native_stop
 #define ink_capture native_capture
 #define ink_next native_next
 #define ink_save native_save
 #define ink_present native_present
 #include "windows.cpp"
+#undef ink_start
+#undef ink_stop
 #undef ink_capture
 #undef ink_next
 #undef ink_save
 #undef ink_present
 
+extern "C" int ink_start() {
+    GdiplusStartupInput input;
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)) ||
+        GdiplusStartup(&token, &input, nullptr) != Ok)
+        return 0;
+    wchar_t folder[MAX_PATH];
+    if (!GetCurrentDirectoryW(MAX_PATH, folder)) return 0;
+    // Exercise both directions of the toggle in the isolated QA folder.
+    {
+        StartupLink link(folder);
+        if (link.state != Startup::Missing || !link.toggle()) ExitProcess(5);
+    }
+    {
+        StartupLink saved(folder);
+        if (saved.state != Startup::Installed || !saved.toggle()) ExitProcess(6);
+    }
+    if (StartupLink(folder).state != Startup::Missing) ExitProcess(7);
+    return 1;
+}
+extern "C" void ink_stop() {
+    GdiplusShutdown(token);
+    CoUninitialize();
+}
 extern "C" int ink_capture(Event *e) {
+    static bool first = true;
     if (!first)
         return 0;
     first = false;
@@ -50,7 +77,7 @@ extern "C" void ink_next(Event *out) {
         {1, 912, 368},        {3, 685, 278},        {4, 0, 0, 'P'},       {4, 0, 0, '3'},
         {1, 110, 320},        {3, 404, 320},        {4, 0, 0, 'E'},       {1, 250, 271},
         {3, 250, 354},        {4, 0, 0, VK_DELETE}, {4, 0, 0, 256 + 'Z'}, {4, 0, 0, 256 + 'Y'},
-        {4, 0, 0, 256 + 'Z'}, {1, 122, 48},         {3, 122, 48},         {4, 0, 0, '1'},
+        {4, 0, 0, 256 + 'Z'}, {1, 104, 48},         {3, 104, 48},         {4, 0, 0, '1'},
         {4, 0, 0, 256 + 'S'}};
     if (index >= int(std::size(script)))
         ExitProcess(3);
